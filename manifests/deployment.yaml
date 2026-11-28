@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dispatch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bootleg-python-demo
+  template:
+    metadata:
+      labels:
+        app: bootleg-python-demo
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: dispatch
+          image: ghcr.io/bootlegcode/bootleg-python-demo:latest
+          imagePullPolicy: Always
+          # Demo only: anyone who can read the Deployment or Pod can see these values.
+          # obviously in real scenarios you would inject these as k8s Secrets
+          env:
+            - name: BOOTLEG_PROJECT_ID
+              value: "REPLACE_WITH_YOUR_PROJECT_ID"
+            - name: BOOTLEG_PROJECT_TOKEN
+              value: "REPLACE_WITH_YOUR_PROJECT_TOKEN"
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]

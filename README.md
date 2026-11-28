@@ -1,58 +1,59 @@
 # Bootleg Python Demo · Dispatch board
 
-A small FastAPI + Jinja2 field station with local Tailwind CSS. Its image wraps Uvicorn with the released `ghcr.io/bootlegcode/bootleg-smuggler:v0.1.1` entrypoint. No Bootleg account required for the local tour.
+See an ordinary Python web app run with [BootlegCode](https://bootlegcode.com). The Dispatch Board gives you something visible to change: edit one line of configuration and the next page load shows your message. In Kubernetes, the same app runs under Bootleg’s **Smuggler** entrypoint, so you can also see its running container in your Bootleg project. These are two different observations: the page reads its local file; Bootleg reports container presence. Neither requires a special FastAPI integration.
 
-## Two-minute tour
+## Try it locally (no account required)
 
-From this checkout run `docker compose up --build`. Open <http://localhost:8000>, edit `config/message.txt` on your laptop, then refresh. Compose mounts the directory and the server reads the file on every homepage request: no rebuild, process restart, file watcher, or CDN. Stop with `docker compose down`.
+From this checkout, run `docker compose up --build` and open <http://localhost:8000>. Edit `config/message.txt` on your laptop and refresh. Compose mounts the directory, and the app reads the message on each request. No restart needed. For template, image, or code changes, run `just rebuild` instead. Stop with `docker compose down`.
 
-| Route | Try it |
-| --- | --- |
-| `/` | The current dispatch, rendered as escaped text |
-| `/api/time` | One UTC instant as ISO 8601, HTTP date, Unix seconds, `american_date` (MM/DD/YYYY), and `everyone_else_date` (DD/MM/YYYY) |
-| `/api/random` | A fresh integer from 1 through 100 inclusive |
-| `/docs` | Interactive FastAPI explorer |
+On the homepage you’ll find the Bootleg logo, the current dispatch, and three links:
 
-## Remote Kubernetes tour
+| Link | Route | What you get |
+| --- | --- | --- |
+| API Documentation | `/docs` | Interactive FastAPI documentation |
+| UTC clock | `/api/time` | One instant as ISO 8601, HTTP date, Unix seconds, `american_date` (MM/DD/YYYY), and `everyone_else_date` (DD/MM/YYYY) |
+| Roll 1–100 | `/api/random` | A random integer from 1 through 100, inclusive |
 
-Use a disposable namespace in a test context. Supply a registry path you can push to and the architecture of your nodes (e.g. `linux/arm64` instead of `linux/amd64`). The following deploys **one replica** so your browser and shell use the same pod. No ingress or public service is required.
+## See your pod in Bootleg
 
-```sh
-kubectl config current-context
-export IMAGE=your-registry.example/team/bootleg-python-demo:tour-1
-export NS=bootleg-python-tour
-docker buildx build --platform linux/amd64 -t "$IMAGE" --push .
-kubectl create namespace "$NS"  # stop if it already exists; choose a fresh name
-kubectl -n "$NS" create deployment dispatch --image="$IMAGE"
-kubectl -n "$NS" rollout status deployment/dispatch
-kubectl -n "$NS" port-forward deployment/dispatch 8000:8000
-```
+You’ll need a test cluster, `kubectl`, and a Bootleg project ID and token. [The manifest](manifests/deployment.yaml) defines a single-replica Deployment; it doesn’t expose a public service. Use a release containing this manifest’s hosted defaults and updated homepage (**newer than v0.1.1**). Until one is published, build this checkout, push it to a registry your cluster can pull from, and use that image in your private copy below.
 
-Open the same localhost URL. In another terminal with `NS` set, change the *running pod's* message:
+1. Confirm your context and create a **new, disposable** namespace. Stop if the name already exists.
 
-```sh
-printf '%s\n' 'Dispatch from the remote pod!' | kubectl -n "$NS" exec -i deployment/dispatch -- sh -c 'cat > /app/config/message.txt'
-```
+   ```sh
+   kubectl config current-context
+   kubectl create namespace bootleg-demo-tour
+   ```
 
-Refresh the homepage. This demonstrates runtime config loading, **not Bootleg file sync**. The edit is ephemeral and disappears on pod replacement. For managed configuration, mount a ConfigMap directory at `/app/config` (not a `subPath` file); projected changes are eventually delivered by Kubernetes, not instantaneous. `MESSAGE_FILE` can override the file path.
+2. Make a private copy **outside the repository**. Edit the two values under the container’s `env` list: `BOOTLEG_PROJECT_ID` and `BOOTLEG_PROJECT_TOKEN`. These are plain environment values: anyone who can read the Deployment, ReplicaSet, or Pod can see the token. Use a disposable demo token and don’t commit or share the populated manifest.
 
-### Enable actual Bootleg presence
+   ```sh
+   manifest=$(mktemp)
+   cp manifests/deployment.yaml "$manifest"
+   "${EDITOR:-vi}" "$manifest"
+   kubectl -n bootleg-demo-tour apply --server-side -f "$manifest" && rm "$manifest"
+   ```
 
-Provision a Secret named `dispatch-bootleg` in this namespace via your secret manager, with keys `BOOTLEG_PROJECT_ID`, `BOOTLEG_PROJECT_TOKEN`, and `BOOTLEG_API_URL` (your Bootleg web HTTPS origin). The pod needs outbound DNS and TLS/WebSocket connectivity to that origin. Never put tokens in the Docker build or commit them.
+3. Wait for the app, then open a tunnel:
 
-```sh
-kubectl -n "$NS" set env deployment/dispatch --from=secret/dispatch-bootleg
-kubectl -n "$NS" rollout status deployment/dispatch
-```
+   ```sh
+   kubectl -n bootleg-demo-tour rollout status deployment/dispatch
+   kubectl -n bootleg-demo-tour port-forward deployment/dispatch 8000:8000
+   ```
 
-Restart the port-forward after the rollout. Verify the homepage and APIs still work, then verify the pod hostname appears online in the intended Bootleg project's instance list. A working homepage alone is **not** proof of registration. Without credentials Smuggler simply runs Uvicorn. Clean up with `kubectl delete namespace "$NS"` **only for the dedicated namespace you created**.
+   Open <http://localhost:8000> (stop local Compose first if it’s using that port). Then open your Bootleg project and look for the pod name in its online instance list. **A working homepage confirms the app is up, not that registration succeeded.** If the pod is missing from Bootleg, check `kubectl -n bootleg-demo-tour logs deployment/dispatch`, its credentials, and cluster egress. To rotate the token, update the env value in a private copy and reapply it; Kubernetes will roll out a replacement pod.
 
-## Releases
+4. From another terminal, change the message in the running pod and refresh the page:
 
-From a clean `main` matching `origin/main`, with `just`, `vinnie`, `python3`, and `uv` on PATH, run `just release` (patch), `just release minor`, or `just release major`. The recipe updates the Python project version and lockfile, creates the release commit, tags it with Vinnie, and pushes both atomically. Run this locally with Git push access.
+   ```sh
+   printf '%s\n' 'Dispatch from Kubernetes!' | kubectl -n bootleg-demo-tour exec -i deployment/dispatch -- sh -c 'cat > /app/config/message.txt'
+   ```
 
-GitHub Actions tests PRs and `main`. A new `vX.Y.Z` tag runs the same checks before publishing `ghcr.io/bootlegcode/bootleg-python-demo:vX.Y.Z` and `:latest` for Linux AMD64 and ARM64. Wait for publishing to finish before cutting another release. After the first publish, ensure the GHCR package visibility is public so customers can pull anonymously. Use the versioned image instead of building your own in the Kubernetes tour.
+   This edit uses `kubectl`, not Bootleg file sync. It lasts until the container is replaced. When finished, stop the tunnel and delete **only the namespace you created**: `kubectl delete namespace bootleg-demo-tour`. Revoke the token if you issued it just for this tour.
 
-## Develop
+## Develop and release
 
-With Python 3.13+ and uv, run `uv run --locked uvicorn main:app --reload` or `uv run --locked pytest -q`. Compiled CSS is checked in; after changing template classes or `styles.css`, rebuild it with `npm ci && npx tailwindcss -i styles.css -o static/site.css --minify`.
+- **App:** Python 3.13+, FastAPI, Jinja2, and Uvicorn. Run `uv run --locked uvicorn main:app --reload` or `uv run --locked pytest -q`. Set `MESSAGE_FILE` to read a different message file.
+- **Styles:** Tailwind CSS and the SVG brand assets are served locally. After changing utility classes or `styles.css`, run `npm ci && npx tailwindcss -i styles.css -o static/site.css --minify`, then `just rebuild` to see the result in Compose.
+- **Release:** From a clean `main` matching `origin/main`, with `just`, `vinnie`, `python3`, and `uv` installed, run `just release` (patch), `just release minor`, or `just release major`. This updates the Python project version and lockfile and atomically pushes the release commit and tag.
+- **CI and images:** GitHub Actions tests pull requests and `main`. A new `vX.Y.Z` tag reruns the checks before publishing `ghcr.io/bootlegcode/bootleg-python-demo:vX.Y.Z` and `:latest` for Linux AMD64 and ARM64. The manifest uses `:latest` for convenience; pin a release tag or digest for repeatable tests.
