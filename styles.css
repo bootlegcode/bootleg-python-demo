@@ -1,0 +1,7 @@
+@import "tailwindcss" source(none);
+@source "./templates";
+@theme {
+  --color-ink: #16140f;
+  --color-paper: #faf6ec;
+  --color-amber: #efab3c;
+}

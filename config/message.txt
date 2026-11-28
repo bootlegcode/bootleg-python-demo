@@ -1,0 +1,1 @@
+First dispatch: the field station is online.

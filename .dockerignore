@@ -1,0 +1,7 @@
+*
+!main.py
+!pyproject.toml
+!uv.lock
+!config/
+!templates/
+!static/
