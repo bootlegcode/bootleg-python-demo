@@ -47,6 +47,12 @@ kubectl -n "$NS" rollout status deployment/dispatch
 
 Restart the port-forward after the rollout. Verify the homepage and APIs still work, then verify the pod hostname appears online in the intended Bootleg project's instance list. A working homepage alone is **not** proof of registration. Without credentials Smuggler simply runs Uvicorn. Clean up with `kubectl delete namespace "$NS"` **only for the dedicated namespace you created**.
 
+## Releases
+
+From a clean `main` matching `origin/main`, with `just`, `vinnie`, `python3`, and `uv` on PATH, run `just release` (patch), `just release minor`, or `just release major`. The recipe updates the Python project version and lockfile, creates the release commit, tags it with Vinnie, and pushes both atomically. Run this locally with Git push access.
+
+GitHub Actions tests PRs and `main`. A new `vX.Y.Z` tag runs the same checks before publishing `ghcr.io/bootlegcode/bootleg-python-demo:vX.Y.Z` and `:latest` for Linux AMD64 and ARM64. Wait for publishing to finish before cutting another release. After the first publish, ensure the GHCR package visibility is public so customers can pull anonymously. Use the versioned image instead of building your own in the Kubernetes tour.
+
 ## Develop
 
 With Python 3.13+ and uv, run `uv run --locked uvicorn main:app --reload` or `uv run --locked pytest -q`. Compiled CSS is checked in; after changing template classes or `styles.css`, rebuild it with `npm ci && npx tailwindcss -i styles.css -o static/site.css --minify`.

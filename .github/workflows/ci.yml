@@ -1,0 +1,38 @@
+name: Test demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          version: '0.13.5'
+      - run: uv run --locked --python 3.13 pytest -q
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Verify checked-in CSS
+        run: |
+          npm ci
+          npx --no-install tailwindcss -i styles.css -o static/site.css --minify
+          git diff --exit-code -- static/site.css
+      - name: Smoke test the customer image
+        run: |
+          docker build -t demo:test .
+          id=$(docker run -d -p 127.0.0.1:8000:8000 demo:test)
+          trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+          curl --retry 15 --retry-delay 1 --retry-all-errors -fsS http://localhost:8000/api/time | jq -e '.iso8601'
+          docker exec "$id" sh -c 'echo ci-dispatch > /app/config/message.txt'
+          curl -fsS http://localhost:8000/ | grep -F ci-dispatch
