@@ -13,17 +13,32 @@ spec:
         app: bootleg-python-demo
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
       containers:
         - name: dispatch
-          image: ghcr.io/bootlegcode/bootleg-python-demo:latest
-          imagePullPolicy: Always
-          # Demo only: anyone who can read the Deployment or Pod can see these values.
-          # obviously in real scenarios you would inject these as k8s Secrets
+          image: ghcr.io/bootlegcode/bootleg-python-demo:v0.1.2
           env:
+            - name: BOOTLEG_API_URL
+              value: https://api.bootlegcode.com
             - name: BOOTLEG_PROJECT_ID
-              value: "REPLACE_WITH_YOUR_PROJECT_ID"
+              valueFrom:
+                secretKeyRef:
+                  name: bootleg-project
+                  key: BOOTLEG_PROJECT_ID
             - name: BOOTLEG_PROJECT_TOKEN
-              value: "REPLACE_WITH_YOUR_PROJECT_TOKEN"
+              valueFrom:
+                secretKeyRef:
+                  name: bootleg-project
+                  key: BOOTLEG_PROJECT_TOKEN
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           ports:
             - name: http
               containerPort: 8000

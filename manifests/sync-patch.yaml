@@ -1,0 +1,31 @@
+# Opt in to repository sync with the release image's bundled Smuggler.
+spec:
+  template:
+    spec:
+      volumes:
+        - name: workspace
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Mi
+      containers:
+        - name: dispatch
+          workingDir: /workspace
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              # emptyDir survives container restarts; reset to the stamped baseline.
+              find /workspace -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+              cp -R /app/main.py /app/templates /app/static /app/config /workspace/
+              exec /usr/local/bin/smuggler -- /app/.venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+          env:
+            - name: BOOTLEG_SYNC_ENABLED
+              value: 'true'
+            - name: BOOTLEG_SYNC_ROOT
+              value: /workspace
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001

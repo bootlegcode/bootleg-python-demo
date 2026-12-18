@@ -37,6 +37,7 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null' EXIT
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             --tag "$image:$RELEASE_TAG" --tag "$image:latest" \
+            --build-arg BOOTLEG_BUILD_COMMIT="$GITHUB_SHA" --build-arg BOOTLEG_BUILD_DIRTY=false \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=${RELEASE_TAG#v}" .
